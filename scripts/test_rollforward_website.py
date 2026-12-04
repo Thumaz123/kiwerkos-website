@@ -21,6 +21,22 @@ class WebsiteRollforwardTests(unittest.TestCase):
         self.assertEqual(upcoming[0]["date"], "2026-12-17")
         self.assertEqual(next(e["date"] for e in upcoming if e["format"] == "Präsenz"), "2027-01-07")
 
+    def test_christmas_online_cancellation(self):
+        cfg = dict(CONFIG, online=dict(CONFIG["online"],
+                   registration_url="https://78be9161.sibforms.com/serve/example",
+                   cancellations={"2026-12-17": "Das Online-Treffen entfällt aufgrund der bevorstehenden Feiertage."}))
+        upcoming = events(date(2026, 12, 4), cfg)
+        self.assertEqual([e["date"] for e in upcoming[:3]], ["2026-12-17", "2027-01-07", "2027-01-21"])
+        cancelled = upcoming[0]
+        self.assertEqual(cancelled["status"], "cancelled")
+        self.assertIsNone(cancelled["registration_url"])
+        self.assertIn("Feiertage", row(cancelled))
+        self.assertIn("Abgesagt", row(cancelled))
+        self.assertNotIn("href=", row(cancelled))
+        self.assertEqual(upcoming[2]["status"], "planned")
+        self.assertIn("Link per E-Mail erhalten", row(upcoming[2]))
+        self.assertNotIn("2026-12-17", [e["date"] for e in events(date(2026, 12, 18), cfg)])
+
     def test_same_day_is_still_visible(self):
         upcoming = events(date(2026, 12, 3), CONFIG)
         self.assertEqual(upcoming[0]["date"], "2026-12-03")

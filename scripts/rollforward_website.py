@@ -46,8 +46,11 @@ def events(today: date, config: dict) -> list[dict]:
             if kind == "Online":
                 if iso < online.get("start", "9999-12-31") or iso in online.get("excluded", []):
                     continue
-                info = {"date": iso, "format": kind, "price": online.get("price"), "time": online.get("time"),
-                        "status": "planned", "registration_url": (online.get("registration_urls") or {}).get(iso) or online.get("registration_url")}
+                cancellation = (online.get("cancellations") or {}).get(iso)
+                info = {"date": iso, "format": kind, "price": None if cancellation else online.get("price"),
+                        "time": None if cancellation else online.get("time"),
+                        "status": "cancelled" if cancellation else "planned", "cancellation_reason": cancellation,
+                        "registration_url": None if cancellation else ((online.get("registration_urls") or {}).get(iso) or online.get("registration_url"))}
             else:
                 if iso < config.get("start", "0001-01-01"):
                     continue
@@ -85,9 +88,12 @@ def row(e: dict) -> str:
     online = e["format"] == "Online"
     price = e.get("price")
     price_text = "kostenlos" if price == 0 else (f"{price} € pro Person" if price is not None else "")
-    meta = ("Online" if online else "Osnabrück") + (" · " + price_text if price_text else "") + " · geplant"
+    meta = ("Online" if online else "Osnabrück") + (" · " + price_text if price_text else "") + (" · abgesagt" if e.get("status") == "cancelled" else " · geplant")
     holiday = f"<p class=\"event-details\">Feiertagskonflikt: {esc(e['holiday'])}. Termin noch zu bestätigen.</p>" if e["holiday"] else ""
-    if online:
+    if online and e.get("status") == "cancelled":
+        details = [e.get("cancellation_reason") or "Dieses Online-Treffen ist abgesagt."]
+        button = '<button class="ticket-button" type="button" disabled>Abgesagt</button>'
+    elif online:
         signup = online_registration_url(e.get("registration_url"))
         details = ["Online über Microsoft Teams", e.get("time") or "Uhrzeit folgt",
                    "Einmal anmelden, Teams-Link monatlich per E-Mail erhalten." if signup else
