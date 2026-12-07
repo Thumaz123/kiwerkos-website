@@ -311,6 +311,7 @@
  function inJourney(direction){return active&&(index<contentIndex||moving||(direction<0&&scrollY<=boundary()+2))}
  function canRead(target,direction){
   const box=target.closest?.('.film-chapter');
+  if(box?.id==='willkommen'&&matchMedia('(max-width:900px)').matches)return false;
   return box&&box.id!=='treffen'&&!moving&&(direction>0?box.scrollTop+box.clientHeight<box.scrollHeight-2:box.scrollTop>2);
  }
  addEventListener('wheel',event=>{
@@ -422,4 +423,61 @@
  }
  document.addEventListener('kiwerk:events',()=>{if(active)draw();else returnHero()});
  media.addEventListener('change',configure);configure();
+})();
+
+// Use the existing hosted reminder signup; do not store anything or load Brevo before a click.
+(() => {
+  const box = document.querySelector('#termin-reminder-popup');
+  const main = document.querySelector('#inhalt');
+  const root = document.documentElement;
+  if (!main || typeof box?.showModal !== 'function') return;
+  const close = box.querySelector('.reminder-popup__close');
+  const link = box.querySelector('.reminder-popup__submit');
+  const began = performance.now();
+  let prompted = false, focus, pending = 0;
+  function finish() {
+    if (!box.open) return;
+    box.close();
+    if (focus?.isConnected && focus !== document.body) focus.focus({preventScroll:true});
+    else {
+      main.tabIndex = -1;
+      main.focus({preventScroll:true});
+    }
+  }
+  function check() {
+    if (prompted || pending) return;
+    pending = requestAnimationFrame(() => {
+      pending = 0;
+      if (prompted || document.hidden || performance.now() - began < 10000) return;
+      if (root.classList.contains('film-active') && !root.classList.contains('content-ready')) return;
+      if (main.inert || document.querySelector('.home-menu[open]')) return;
+      if (document.activeElement?.matches('a,button,input,textarea,select,summary,[contenteditable=true]')) return;
+      const rect = main.getBoundingClientRect();
+      if (rect.bottom <= 0 || Math.max(0, -rect.top) / Math.max(1, rect.height - innerHeight) < .40) return;
+      prompted = true;
+      focus = document.activeElement;
+      box.showModal();
+      close.focus({preventScroll:true});
+    });
+  }
+  close.addEventListener('click', finish);
+  link.addEventListener('click', finish);
+  box.addEventListener('cancel', event => { event.preventDefault(); finish(); });
+  box.addEventListener('keydown', event => {
+    if (event.key !== 'Tab') return;
+    if (event.shiftKey && document.activeElement === close) {
+      event.preventDefault(); link.focus();
+    } else if (!event.shiftKey && document.activeElement === link) {
+      event.preventDefault(); close.focus();
+    }
+  });
+  box.addEventListener('click', event => {
+    if (event.target !== box) return;
+    const rect = box.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) finish();
+  });
+  setTimeout(check, 10000);
+  addEventListener('scroll', check, {passive:true});
+  addEventListener('resize', check, {passive:true});
+  document.addEventListener('focusout', check);
 })();

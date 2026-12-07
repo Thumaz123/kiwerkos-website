@@ -175,3 +175,81 @@ body{margin:0;background:var(--paper)}
 @media(max-width:360px){
  .film-active #willkommen h1{font-size:26px}
 }
+
+.reminder-popup {
+  position: fixed;
+  inset: 0;
+  width: min(100% - 1.5rem, 32rem);
+  max-width: none;
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-top: 6px solid var(--signal);
+  border-radius: .85rem;
+  padding: clamp(1.05rem, 5vw, 2rem);
+  box-shadow: 0 1.25rem 4rem #191c1f44;
+}
+.reminder-popup::backdrop { background: #191c1fa0; }
+html:has(.reminder-popup[open]) { overflow: hidden; }
+.reminder-popup *, .reminder-popup *::before { box-sizing: border-box; }
+.reminder-popup [hidden] { display: none !important; }
+.reminder-popup__close {
+  position: absolute;
+  top: .65rem;
+  right: .65rem;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 100%;
+  color: inherit;
+  background: var(--paper);
+  cursor: pointer;
+}
+.reminder-popup__close svg { display: block; pointer-events: none; }
+.reminder-popup h2 {
+  margin: .25rem 0 .45rem;
+  padding-inline-end: 2.75rem;
+  font-size: clamp(1.65rem, 5vw, 2.4rem);
+  letter-spacing: -.045em;
+  line-height: 1.02;
+}
+.reminder-popup__submit { width: 100%; justify-content: center; min-height: 46px; margin-top: 1rem; }
+.reminder-popup :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* The first phone card is a short welcome, not a nested scrolling surface. */
+@media (max-width: 900px) {
+  #willkommen h1 .home-intro-full { display: inline; }
+  #willkommen h1 .home-intro-short { display: none; }
+  #willkommen p.home-intro-short { display: block; }
+  .film-active #willkommen,
+  .film-active #willkommen.has-overflow {
+    bottom: 84px;
+    max-height: none;
+    overflow: visible;
+    overscroll-behavior: auto;
+    touch-action: pinch-zoom;
+    padding: 12px 15px;
+  }
+  .film-active #willkommen h1 {
+    font-size: clamp(20px, 6.1vw, 27px);
+    line-height: 1.08;
+  }
+  .film-active #willkommen p { margin-top: 5px; font-size: 14px; }
+  .film-active #willkommen .wow-textlink {
+    margin-top: 4px;
+    font-size: 13px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 430px) {
+  #willkommen h1 .home-intro-full { display: none; }
+  #willkommen h1 .home-intro-short { display: inline; }
+  .film-active #willkommen { padding: 8px 12px; }
+  .film-active #willkommen h1 { font-size: 21px; }
+}
