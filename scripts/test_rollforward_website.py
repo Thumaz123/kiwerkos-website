@@ -1,6 +1,11 @@
 """Regression tests for the website rollforward and publication markup."""
+import json
 import unittest
 from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import rollforward_website as site
 from rollforward_website import events, row, thursday, german, event_list_markup
 
 CONFIG = {
@@ -10,6 +15,30 @@ CONFIG = {
 }
 
 class WebsiteRollforwardTests(unittest.TestCase):
+    def test_ticket_link_on_both_pages_and_removal_after_meeting(self):
+        url = "https://eventfrog.de/de/p/example.html"
+        meeting = dict(status="confirmed", venue="ICO", time="18:30 Uhr", price=10,
+                       ticket_url=url, ticket_verified=True, booking_opens="2026-12-17")
+        cfg = dict(CONFIG, overrides={"2027-01-07": meeting})
+        with TemporaryDirectory() as tmp:
+            home, meet, data = (Path(tmp) / name for name in ("index.html", "meet.html", "data.js"))
+            home.write_text(site.HOME.read_text(encoding="utf-8"), encoding="utf-8")
+            meet.write_text(site.MEETING.read_text(encoding="utf-8"), encoding="utf-8")
+            data.write_text("window.KIWERK_EVENTS = " + json.dumps(cfg) + ";", encoding="utf-8")
+            with patch.multiple(site, HOME=home, MEETING=meet, DATA=data):
+                for day, active in ((date(2026, 12, 16), False), (date(2026, 12, 17), True),
+                                    (date(2027, 1, 7), True), (date(2027, 1, 8), False)):
+                    site.rewrite(day)
+                    self.assertEqual(home.read_text(encoding="utf-8").count(url), 2 if active else 0)
+                    self.assertEqual(meet.read_text(encoding="utf-8").count(url), 1 if active else 0)
+
+    def test_only_confirmed_verified_eventfrog_links(self):
+        event = dict(status="confirmed", ticket_verified=True, time="18:30 Uhr", venue="ICO",
+                     ticket_url="https://eventfrog.de/de/p/example.html")
+        for change in (dict(ticket_verified=False), dict(status="planned"), dict(time=""),
+                       dict(ticket_url="https://eventfrog.de.example.com/"), dict(ticket_url="http://eventfrog.de/")):
+            self.assertIsNone(site.ticket_url(dict(event, **change)))
+
     def test_expired_november_meeting_removed(self):
         upcoming = events(date(2026, 11, 22), CONFIG)
         days = [e["date"] for e in upcoming]
