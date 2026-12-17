@@ -59,6 +59,8 @@ def events(today: date, config: dict) -> list[dict]:
                 info.update((config.get("overrides") or {}).get(iso, {}))
                 if info.get("visibility") == "hidden" or info.get("status") == "cancelled":
                     continue
+                if info.get("booking_opens") and today.isoformat() < info["booking_opens"]:
+                    info.pop("ticket_url", None)
             info["holiday"] = holidays(day.year).get(day)
             rows.append(info)
     return sorted(rows, key=lambda x: (x["date"], x["format"]))
@@ -83,12 +85,34 @@ def online_registration_url(raw) -> str | None:
         pass
     return None
 
+def ticket_url(e: dict) -> str | None:
+    """Apply the same booking conditions as events.js to the public HTML."""
+    if (e.get("status") != "confirmed" or e.get("ticket_verified") is not True
+            or not all(str(e.get(k) or "").strip() for k in ("venue", "time"))):
+        return None
+    url = str(e.get("ticket_url") or "")
+    try:
+        parsed = urlparse(url)
+        if (parsed.scheme == "https" and not parsed.username and not parsed.password
+                and parsed.hostname in {"eventfrog.de", "www.eventfrog.de", "eventfrog.ch", "www.eventfrog.ch"}):
+            return url
+    except ValueError:
+        pass
+    return None
+
+def ticket_button(url: str | None) -> str:
+    if not url:
+        return '<button class="ticket-button" type="button" disabled>Details folgen</button>'
+    return (f'<a class="ticket-button" href="{esc(url)}" target="_blank" '
+            'rel="noopener noreferrer">Tickets buchen · Eventfrog</a>')
+
 def row(e: dict) -> str:
     iso = e["date"]
     online = e["format"] == "Online"
     price = e.get("price")
     price_text = "kostenlos" if price == 0 else (f"{price} € pro Person" if price is not None else "")
-    meta = ("Online" if online else "Osnabrück") + (" · " + price_text if price_text else "") + (" · abgesagt" if e.get("status") == "cancelled" else " · geplant")
+    status = {"cancelled": "abgesagt", "confirmed": "bestätigt"}.get(e.get("status"), "geplant")
+    meta = " · ".join(filter(None, ("Online" if online else "Osnabrück", price_text, status)))
     holiday = f"<p class=\"event-details\">Feiertagskonflikt: {esc(e['holiday'])}. Termin noch zu bestätigen.</p>" if e["holiday"] else ""
     if online and e.get("status") == "cancelled":
         details = [e.get("cancellation_reason") or "Dieses Online-Treffen ist abgesagt."]
@@ -102,15 +126,12 @@ def row(e: dict) -> str:
                   'target="_blank">Link per E-Mail erhalten</a>') if signup else (
                   '<button class="ticket-button" type="button" disabled>Online-Anmeldung folgt</button>')
     else:
-        details = [e.get("venue") or "Ort folgt", e.get("time") or "Uhrzeit folgt", "Details und Tickets folgen."]
-        button = '<button class="ticket-button" type="button" disabled>Details folgen</button>'
-        # Never reuse an old ticket URL automatically, unless confirmation and verification exist.
-        if e.get("ticket_verified") and e.get("status") == "confirmed" and e.get("venue") and e.get("time"):
-            url = str(e.get("ticket_url") or "")
-            from urllib.parse import urlparse
-            parsed = urlparse(url)
-            if parsed.scheme == "https" and parsed.hostname in {"eventfrog.de", "www.eventfrog.de", "eventfrog.ch", "www.eventfrog.ch"}:
-                button = f'<a class="ticket-button" href="{esc(url)}" rel="noopener noreferrer">Tickets buchen</a>'
+        url = ticket_url(e)
+        details = [e.get("venue") or "Ort folgt", e.get("time") or "Uhrzeit folgt"]
+        if e.get("address"):
+            details.insert(1, e["address"])
+        details.append("Buchung über Eventfrog." if url else "Details und Tickets folgen.")
+        button = ticket_button(url)
     detail = "<br>".join(esc(x) for x in details)
     return ('<article class="event-row' + (' event-row--online' if online else '') +
             f'"><div><time datetime="{iso}">{german(iso)}</time><p>{esc(meta)}</p></div>'
@@ -142,6 +163,8 @@ def rewrite(today: date) -> bool:
     if not future or not physical:
         raise ValueError("No eligible future meetings")
     next_p = physical[0]
+    url = ticket_url(next_p)
+    status = "bestätigt" if next_p["status"] == "confirmed" else "geplant"
     home = HOME.read_text(encoding="utf-8")
     termin_list = event_list_markup(future, today)
     home, c1 = re.subn(r'<section class="event-list" id="termine">.*?</section>', lambda _: termin_list, home, count=1, flags=re.S)
@@ -151,7 +174,7 @@ def rewrite(today: date) -> bool:
     if c2 != 1:
         raise ValueError("Homepage next-date marker is ambiguous")
     home, c3 = re.subn(r'<time class="event-date" datetime="[^"]*">.*?</time>',
-                        lambda _: f'<time class="event-date" datetime="{next_p["date"]}">{next_p["date"][8:10]}.{next_p["date"][5:7]}.<span>Donnerstag · {next_p["date"][:4]} · geplant</span></time>', home, count=1, flags=re.S)
+                        lambda _: f'<time class="event-date" datetime="{next_p["date"]}">{next_p["date"][8:10]}.{next_p["date"][5:7]}.<span>Donnerstag · {next_p["date"][:4]} · {status}</span></time>', home, count=1, flags=re.S)
     if c3 != 1:
         raise ValueError("Homepage hero time marker missing")
     # The hero is enhanced by browser JS, but the no-JS fallback also must not advertise old details.
@@ -161,11 +184,14 @@ def rewrite(today: date) -> bool:
                         '</span></div>', home, count=1, flags=re.S)
     if c4 != 1:
         raise ValueError("Hero event-place marker missing")
-    home, c5 = re.subn(r'<p class="event-details">.*?</p>',
+    message = "Tickets buchen" if url else ("Tickets folgen" if status == "bestätigt" else "Treffen in Planung")
+    home = re.sub(r'<p class="event-status">[^<]*</p>', f'<p class="event-status">{message}</p>', home, count=1)
+    home, c5 = re.subn(r'<p class="event-details">.*?</p>\s*<(?:button|a) class="ticket-button"[^>]*>[^<]*</(?:button|a)>',
                         lambda _: '<p class="event-details">' +
                         esc(next_p.get("venue") or "Ort folgt") + '<br>' +
                         esc(next_p.get("time") or "Uhrzeit folgt") +
-                        '<br>Teilnahmedetails folgen.</p>', home, count=1, flags=re.S)
+                        ('' if url else '<br>Teilnahmedetails folgen.') + '</p>' + ticket_button(url),
+                        home, count=1, flags=re.S)
     if c5 != 1:
         raise ValueError("Hero event-details missing")
     meet = MEETING.read_text(encoding="utf-8")
@@ -173,6 +199,16 @@ def rewrite(today: date) -> bool:
                         lambda _: 'Nächstes Treffen vor Ort am ' + german(next_p["date"]), meet)
     if c6 < 1:
         raise ValueError("Meeting page metadata marker missing")
+    booking = ""
+    if url:
+        booking = ('<div class="actions">'
+                   f'<a class="btn btn--primary" href="{esc(url)}" target="_blank" rel="noopener noreferrer">'
+                   '<span class="tick" aria-hidden="true"></span>'
+                   f'Tickets für den {german(next_p["date"])} buchen</a></div>')
+    meet, count = re.subn(r'<!-- next-tickets -->.*?<!-- /next-tickets -->',
+                          lambda _: '<!-- next-tickets -->' + booking + '<!-- /next-tickets -->', meet, flags=re.S)
+    if count != 1:
+        raise ValueError("Meeting page ticket marker missing or ambiguous")
     changed = False
     for path, new in ((HOME, home), (MEETING, meet)):
         if path.read_text(encoding="utf-8") != new:
