@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="884" viewBox="0 0 720 442" role="img" aria-labelledby="titel">
+ <title id="titel">Beispieldialog. Eine Antwort mit einem Wegweiser und der Frage „Ans Meer. Kommst du mit?“</title>
+ <defs><pattern id="raster" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.2" fill="#9bcae1" opacity=".19"/></pattern></defs>
+ <rect width="720" height="442" fill="#192e3c"/><rect width="720" height="442" fill="url(#raster)"/>
+ <text x="360" y="61" fill="#fff1d7" font-family="Segoe UI,Arial,sans-serif" font-size="39" font-weight="700" text-anchor="middle">Die Buchfigur antwortet</text>
+ <g transform="translate(98 61) scale(.75)" stroke="#172c3c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#f56830" d="M233 134q0-80 121-83 135-4 135 88 0 84-132 88l-69 45 13-53q-68-21-68-85z"/>
+  <path fill="#fff1d7" d="M222 124q0-80 122-83 135-4 135 88 0 84-132 88l-69 45 13-53q-69-21-69-85z"/>
+  <path fill="#ffbd4f" d="M308 157a42 42 0 1 1 84 0"/>
+  <path d="M350 81v15m-51 9 10 10m91-10-10 10m-106 37q17 13 34 0t34 0 34 0 34 0m-128 22q13 13 30 0t34 0 34 0 24 0" fill="none"/>
+  <path d="M138 95q51 12 55 65m293 31q48 9 76-31" fill="none" stroke="#fff1d7" stroke-width="4" stroke-dasharray="6 12"/>
+  <path d="M538 71v36m-18-18h36M176 178v22m-11-11h22" stroke="#ffbd4f"/>
+ </g>
+ <text x="360" y="318" fill="#fff1d7" font-family="Segoe UI,Arial,sans-serif" font-size="55" font-weight="800" text-anchor="middle" letter-spacing="-1.7">„Ans Meer.<tspan x="360" dy="61">Kommst du mit?“</tspan></text>
+</svg>

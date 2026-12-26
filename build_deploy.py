@@ -59,8 +59,6 @@ WHITELIST = [
     "rueckblicke/2026-10-07/index.html",
     "impressum/index.html",
     "datenschutz/index.html",
-    "assets/css/events.css",
-    "assets/css/wow-real.css",
     "assets/css/site.css",
     "assets/js/events-data.js",
     "assets/js/events.js",
@@ -71,11 +69,9 @@ WHITELIST = [
     "assets/images/share.png",     # Sharing-Bild, per og:image absolut verlinkt
     "assets/images/mark.svg",
     "assets/images/meetings/2026-09-02/raum-rueckblick.jpg",
-    "assets/images/meetings/2026-09-02/raum-treffen.jpg",
     "assets/images/meetings/2026-09-02/telegram-pruefung.jpg",
     "assets/images/meetings/2026-09-02/telegram-quellen.jpg",
     "assets/images/meeting-preview/group.webp",
-    "assets/images/meeting-preview/conversation-poster.webp",
     "assets/images/meeting-preview/conversation.mp4",
     "assets/downloads/kiwerk-os-automatisierungsideen-01.pdf",
     "sitemap.xml",
@@ -102,7 +98,16 @@ HOME_FRAMES |= {
     for variant in ("", "mobile/", "board/")
     for name in ("projection", "screens")
 }
-WHITELIST += ["assets/css/home.css", "assets/js/home.js"] + sorted(HOME_FRAMES)
+WERKSTATT = [
+    "assets/werkstatt/" + name for name in (
+        "raum.css", "runde.css", "raum.js", "runde.js", "flaechen.js",
+        "flipchart-licht.webp", "gespraech.webp", "runde-neu.webp",
+        "projekte/factory-team.png", "projekte/factory-wechsel.png",
+        "projekte/klecksi-frage.svg", "projekte/klecksi-antwort.svg",
+        "projekte/wardrobe-schrank.webp", "projekte/wardrobe-buero.webp",
+    )
+]
+WHITELIST += WERKSTATT + sorted(HOME_FRAMES)
 
 PLATZHALTER = {"thomas.jpg", "hero-osnabrueck.mp4"}
 # Fremdtext, der nicht angefasst werden darf.
@@ -281,6 +286,9 @@ def pruefen() -> None:
     # Phase A: lokale JS-Abhaengigkeiten werden gezielt benannt. Sie werden erst
     # auf geeigneten Desktop-Geraeten dynamisch geladen, nicht im HTML verlinkt.
     ohne_verweis |= HOME_FRAMES | WOW_VENDOR
+    # Der Terminjob prüft und veröffentlicht diese beiden Dateien separat.
+    ohne_verweis.update({"assets/js/events.js", "assets/js/events-data.js"})
+    ohne_verweis.update(f for f in WERKSTATT if f.endswith((".webp", ".png", ".svg")))
     for rel in sorted(vorhanden):
         if rel not in verwiesen and rel not in ohne_verweis and not rel.endswith("index.html"):
             fehler("Paket", f"liegt im Paket, wird aber nirgends gebraucht: {rel}")

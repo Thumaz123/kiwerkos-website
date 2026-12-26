@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="884" viewBox="0 0 720 442" role="img" aria-labelledby="titel">
+ <title id="titel">Beispieldialog. Ein aufgeschlagenes Buch und die Frage „Wo geht’s hin?“</title>
+ <defs>
+  <pattern id="raster" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.25" fill="#907656" opacity=".27"/></pattern>
+ </defs>
+ <rect width="720" height="442" fill="#fdf1d9"/>
+ <rect width="720" height="442" fill="url(#raster)"/>
+ <text x="360" y="61" fill="#192e3c" font-family="Segoe UI,Arial,sans-serif" font-size="39" font-weight="700" text-anchor="middle">Das Kind fragt</text>
+ <g transform="translate(78 61) scale(.78)" stroke="#192e3c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(30 12) rotate(-5 310 200)">
+   <path fill="#192e3c" d="M188 110q58-3 125 15 71-23 134-15l6 147q-68-8-136 13-65-21-132-14z"/>
+   <path fill="#f56830" d="M180 104q70-5 132 18 70-26 135-19l1 144q-63-5-134 14-69-20-137-14z"/>
+   <path fill="#fffcf2" d="M193 91q68-7 121 23 48-30 118-23v143q-57-14-118 13-57-27-121-13z"/>
+   <path fill="none" d="M314 114v133M214 124q39-3 76 12m-76 6q35-2 60 7m-60 12q38-2 76 13m-76 6q25-1 48 5" stroke-width="4"/>
+   <path d="M224 248v40l12-10 14 12v-39" fill="#f56830" stroke-width="4"/>
+   <path d="M349 202l27-45 33 47z" fill="#ffb745" stroke-width="4"/>
+   <circle cx="397" cy="135" r="11" fill="#f56830" stroke="none"/>
+  </g>
+  <path d="M198 115C60 87 121 232 155 167S237 66 311 60q71-6 136 14" stroke-width="4" stroke-dasharray="6 12" fill="none"/>
+  <g transform="translate(489 85) rotate(-12)">
+   <path d="M-46-11 60-29 5 38-7 6Z" fill="#f56830"/>
+   <path d="M-7 6 60-29" fill="none" stroke-width="4"/>
+  </g>
+  <path d="M535 160v29m-14-15h28M156 227v17m-9-9h18" stroke="#f56830"/>
+ </g>
+ <text x="360" y="376" fill="#192e3c" font-family="Segoe UI,Arial,sans-serif" font-size="61" font-weight="800" text-anchor="middle" letter-spacing="-2">„Wo geht’s hin?“</text>
+</svg>

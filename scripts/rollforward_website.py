@@ -164,36 +164,45 @@ def rewrite(today: date) -> bool:
         raise ValueError("No eligible future meetings")
     next_p = physical[0]
     url = ticket_url(next_p)
-    status = "bestätigt" if next_p["status"] == "confirmed" else "geplant"
     home = HOME.read_text(encoding="utf-8")
     termin_list = event_list_markup(future, today)
     home, c1 = re.subn(r'<section class="event-list" id="termine">.*?</section>', lambda _: termin_list, home, count=1, flags=re.S)
     if c1 != 1:
         raise ValueError("Event list marker not found exactly once")
-    home, c2 = re.subn(r'<span data-next-date>[^<]*</span>', '<span data-next-date>' + german(next_p["date"]) + '</span>', home)
-    if c2 != 1:
-        raise ValueError("Homepage next-date marker is ambiguous")
-    home, c3 = re.subn(r'<time class="event-date" datetime="[^"]*">.*?</time>',
-                        lambda _: f'<time class="event-date" datetime="{next_p["date"]}">{next_p["date"][8:10]}.{next_p["date"][5:7]}.<span>Donnerstag · {next_p["date"][:4]} · {status}</span></time>', home, count=1, flags=re.S)
-    if c3 != 1:
-        raise ValueError("Homepage hero time marker missing")
-    # The hero is enhanced by browser JS, but the no-JS fallback also must not advertise old details.
-    home, c4 = re.subn(r'<div class="event-place"><strong>.*?</strong><span>.*?</span></div>',
-                        lambda _: '<div class="event-place"><strong>Osnabrück</strong><span>' +
-                        (esc(str(next_p["price"]) + " € pro Person") if next_p.get("price") is not None else "Teilnahme folgt") +
-                        '</span></div>', home, count=1, flags=re.S)
-    if c4 != 1:
-        raise ValueError("Hero event-place marker missing")
-    message = "Tickets buchen" if url else ("Tickets folgen" if status == "bestätigt" else "Treffen in Planung")
-    home = re.sub(r'<p class="event-status">[^<]*</p>', f'<p class="event-status">{message}</p>', home, count=1)
-    home, c5 = re.subn(r'<p class="event-details">.*?</p>\s*<(?:button|a) class="ticket-button"[^>]*>[^<]*</(?:button|a)>',
-                        lambda _: '<p class="event-details">' +
-                        esc(next_p.get("venue") or "Ort folgt") + '<br>' +
-                        esc(next_p.get("time") or "Uhrzeit folgt") +
-                        ('' if url else '<br>Teilnahmedetails folgen.') + '</p>' + ticket_button(url),
-                        home, count=1, flags=re.S)
-    if c5 != 1:
-        raise ValueError("Hero event-details missing")
+    # Die drei Ticketlinks im Rundgang nutzen dieselbe geprüfte Buchungs-URL.
+    # Der erste steht auch ohne JavaScript im HTML. Die Terminliste bleibt direkt erreichbar.
+    day = date.fromisoformat(next_p["date"])
+    month = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
+             "August", "September", "Oktober", "November", "Dezember")[day.month - 1]
+    label = f"{day.day}. {month} {day.year}"
+    time = esc(next_p.get("time") or "Uhrzeit folgt")
+    venue = esc(next_p.get("venue") or "Ort folgt")
+    city = esc(next_p.get("city") or "Osnabrück")
+    address = esc(next_p.get("address") or city)
+    price = next_p.get("price")
+    cost = "" if price is None else ("Kostenlos" if price == 0 else f"{esc(price)} €")
+    detail = cost + (" pro Person" if price else "")
+    where = city + (" · " + cost if cost else "")
+    if price:
+        where += "<span> pro Person</span>"
+    action = "Ticket buchen" if url else "Alle Termine"
+    def button(href):
+        return (f'<a class="ticket" href="{esc(href)}" target="_blank" rel="noopener noreferrer">{action} '
+                '<svg class="icon" aria-hidden="true"><use href="#out"/></svg></a>')
+    fields = {
+        "wann": ('<div class="when"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>'
+                 f'<div><strong>Do, {label}</strong><small>{time}</small></div></div>'),
+        "ort": f'<div class="where"><strong>{venue}</strong><small>{where}</small></div>',
+        "buchung": button(url or "treffen/"),
+        "plakat": (f'<div class="date-type">{day:%d}<span>.</span>{day:%m}<span>.</span></div>'
+                   f'<h2 tabindex="-1">Donnerstag, {label}</h2><p>{time} · {venue}<br>{address}</p>'
+                   f'<div class="book">{button("treffen/")}<span>{detail}</span></div>'),
+    }
+    for key, body in fields.items():
+        start, end = f"<!-- {key} -->", f"<!-- /{key} -->"
+        home, count = re.subn(start + ".*?" + end, lambda _: start + body + end, home, flags=re.S)
+        if count != 1:
+            raise ValueError(f"Homepage marker missing or ambiguous: {key}")
     meet = MEETING.read_text(encoding="utf-8")
     meet, c6 = re.subn(r'Nächstes Treffen vor Ort am \d{2}\.\d{2}\.\d{4}',
                         lambda _: 'Nächstes Treffen vor Ort am ' + german(next_p["date"]), meet)
