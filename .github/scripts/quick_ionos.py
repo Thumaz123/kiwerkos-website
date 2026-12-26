@@ -1,4 +1,4 @@
-"""One-time release of the approved KIWERK changes, preserving previous files."""
+"""Release branch only. Stage new assets, verify every file, leave homepage to the daily event publisher."""
 import hashlib
 import os
 import posixpath
@@ -12,12 +12,11 @@ import paramiko
 sys.path.insert(0, str(Path.cwd()))
 import build_deploy
 
-FILES = (
-    'assets/css/site.css', 'community/index.html', 'impressum/index.html',
-    'praxis/index.html', 'rueckblicke/2026-09-02/index.html',
-    'rueckblicke/2026-10-07/index.html', 'rueckblicke/index.html',
-    'treffen/index.html', 'ueber-kiwerk/index.html',
-)
+from ionos_sftp import ensure_directory
+
+FILES = tuple(build_deploy.WERKSTATT)
+if len(FILES) != 14 or any(not f.startswith('assets/werkstatt/') or '..' in f for f in FILES):
+    raise ValueError('Unexpected release manifest')
 
 
 def need(name):
@@ -51,52 +50,29 @@ def main():
                     webroot = sftp.normalize(need('SFTP_WEBROOT'))
                     if webroot != '/kiwerk-os/deploy':
                         raise ValueError('Unexpected webroot')
-                    backup = '/kiwerkos-quick-backup-' + need('GITHUB_RUN_ID')
-                    sftp.mkdir(backup)
-                    originals = {}
-                    for name in FILES:
-                        parts = name.split('/')
-                        current = webroot
-                        for part in parts[:-1]:
-                            current = posixpath.join(current, part)
-                            if not stat.S_ISDIR(sftp.lstat(current).st_mode):
-                                raise ValueError('Unexpected live directory')
+                    for folder in ('assets/werkstatt', 'assets/werkstatt/projekte'):
+                        ensure_directory(sftp, webroot, folder)
+                    for name, data in files.items():
                         remote = posixpath.join(webroot, name)
-                        if not stat.S_ISREG(sftp.lstat(remote).st_mode):
-                            raise ValueError('Live file is not regular')
-                        with sftp.open(remote, 'rb') as f:
-                            originals[name] = f.read()
-                        current = backup
-                        for part in parts[:-1]:
-                            current = posixpath.join(current, part)
-                            try:
-                                sftp.mkdir(current)
-                            except OSError:
-                                if not stat.S_ISDIR(sftp.lstat(current).st_mode):
-                                    raise
-                        copy = posixpath.join(backup, name)
-                        with sftp.open(copy, 'wb') as f:
-                            f.write(originals[name])
-                        with sftp.open(copy, 'rb') as f:
-                            if digest(f.read()) != digest(originals[name]):
-                                raise ValueError('Backup verification failed')
-                    print('Nine existing files backed up and verified.', flush=True)
-                    written = []
-                    try:
-                        for name, data in files.items():
-                            written.append(name)
-                            with sftp.open(posixpath.join(webroot, name), 'wb') as f:
+                        try:
+                            info = sftp.lstat(remote)
+                        except FileNotFoundError:
+                            tmp = remote + '.tmp-' + need('GITHUB_RUN_ID') + '-' + need('GITHUB_RUN_ATTEMPT')
+                            with sftp.open(tmp, 'wx') as f:
                                 f.write(data)
-                            with sftp.open(posixpath.join(webroot, name), 'rb') as f:
+                            with sftp.open(tmp, 'rb') as f:
                                 if digest(f.read()) != digest(data):
-                                    raise ValueError('Upload verification failed')
-                        print('Nine changed files uploaded and verified. No files deleted.', flush=True)
-                    except Exception:
-                        for name in written:
-                            with sftp.open(posixpath.join(webroot, name), 'wb') as f:
-                                f.write(originals[name])
-                        print('Upload failed; attempted to restore changed files.', flush=True)
-                        raise
+                                    raise ValueError('Incomplete upload')
+                            # Standard SFTP rename refuses to overwrite an existing destination.
+                            sftp.rename(tmp, remote)
+                            info = sftp.lstat(remote)
+                        if not stat.S_ISREG(info.st_mode):
+                            raise ValueError('Unexpected live file type')
+                        with sftp.open(remote, 'rb') as f:
+                            if digest(f.read()) != digest(data):
+                                raise ValueError('Live file differs, refusing overwrite')
+                        print('Verified', name, flush=True)
+                    print('Verified all new assets. No previous files changed.', flush=True)
             finally:
                 ssh.close()
 
