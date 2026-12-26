@@ -50,7 +50,7 @@ function load(n){
   if(version===stamp&&Math.abs(n-lastWanted)<Math.abs(painted-lastWanted))request();
  };
  pic.onerror=()=>{if(version===stamp&&n===lastWanted)$('#error').hidden=false};
- pic.src=source+'frame-'+String(n).padStart(4,'0')+'.webp';
+ pic.src=frameSource(n)+'frame-'+String(n).padStart(4,'0')+'.webp';
  return record;
 }
 function get(n){
@@ -78,11 +78,25 @@ function reflection(n){
   for(const quad of n===121?[left,right]:[screen]){
    quad.forEach(([x,y],i)=>i?gx.lineTo(x,y):gx.moveTo(x,y));gx.closePath();
   }
-  gx.clip();gx.drawImage(img,0,0,sw,sh);gx.restore();
+  gx.clip();gx.drawImage(img,...frameRect(n));gx.restore();
  };
- img.src=source+'glass-'+String(n).padStart(4,'0')+'.webp';
+ img.src=frameSource(n)+'glass-'+String(n).padStart(4,'0')+'.webp';
 }
-function geometry(n){return flaechen[portrait?'hoch':'breit'][n]}
+// Beide Kameras haben denselben Standpunkt mit unterschiedlichem Bildausschnitt.
+// Die obere Laptopkante ist in beiden Projektionen vermessen. Damit passt die
+// Querformat-Aufnahme bis zum Schwenk aus dem TV nahtlos ins mobile Koordinatensystem.
+const opening=[];
+for(let n=16;n<44;n++){
+ const [tvWide,laptop]=flaechen.breit[n],mobile=flaechen.hoch[n];
+ const [a,b]=laptop,[c,d]=mobile[1];
+ const scale=(d[0]-c[0])/(b[0]-a[0]);
+ const x=c[0]-scale*a[0],y=c[1]-scale*a[1];
+ const screen=tvWide.map(([u,v])=>[x+scale*u,y+scale*v]);
+ opening[n]={rect:[x,y,1280*scale,720*scale],planes:[screen,...mobile.slice(1)]};
+}
+function frameSource(n){return portrait&&opening[n]?root+'home-rebuild/':source}
+function frameRect(n){return portrait&&opening[n]?opening[n].rect:[0,0,sw,sh]}
+function geometry(n){return portrait?(opening[n]?.planes||flaechen.hoch[n]):flaechen.breit[n]}
 // Homographie der vorhandenen KIWERK-Bildschirme. DOM-Schaltflächen bleiben echte Trefferflächen.
 function place(el,points,width,height){
  if(!points){el.hidden=true;return}
@@ -103,10 +117,11 @@ function drawFrame(n){
  if(!n||painted===n)return;
  painted=n;room.dataset.frame=n;
  $('#error').hidden=true;
- ctx.drawImage(cache.get(n).pic,0,0,sw,sh);
+ ctx.fillStyle='#151310';ctx.fillRect(0,0,sw,sh);
+ ctx.drawImage(cache.get(n).pic,...frameRect(n));
  const [monitor,laptop,board,left,right,frontLid,backLid]=geometry(n);
  // Der originale TV verschwindet beim Schwenk hinter der Kamera.
- place(tv,n<45?monitor:null,960,portrait?1706:540);
+ place(tv,n<44?monitor:null,960,540);
  place(paper,board,680,850);
  cutPaper(paper,frontLid);
  cutPaper(paper.firstElementChild,backLid);
@@ -122,7 +137,7 @@ function init(){
  if(base!==source){
   source=base;sw=portrait?720:1280;sh=portrait?1280:720;
   world.style.width=sw+'px';world.style.height=sh+'px';
-  tv.style.width='960px';tv.style.height=(portrait?1706:540)+'px';
+  tv.style.width='960px';tv.style.height='540px';
   for(const c of [room,glass]){c.width=sw;c.height=sh}
   stamp++;cache=new Map();painted=0;
  }
@@ -132,12 +147,12 @@ function init(){
 function pose(i){
  const full=Math.max(w/sw,h/sh);
  if(portrait){
-  const entry=Math.max(w/670,h/1070);
+  const entry=Math.min(w/470,Math.max(w/620,h/895));
   const lap=Math.max(w/714,Math.min(w/505,h/810));
   const pad=Math.min(w/430,Math.max(0.61,(h-280)/480));
   const group=Math.max(w/716,h/1390);
   return [
-   [entry,w/2-386*entry,.263*h-332*entry],
+   [entry,w/2-380*entry,Math.min(.263*h,h-430)-332*entry],
    [lap,w/2-364*lap,.313*h-334*lap],
    [pad,w/2-369*pad,.338*h-300*pad],
    [group,w/2-360*group,.32*h-330*group],
@@ -199,8 +214,9 @@ function draw(track){
  const laptopView=1-between(0,.65,Math.abs(1-pos));
  const left=Math.max(0,100*x/w)+.35;
  const side=portrait?'':','+gradient(90,[[1,left],[.93*(1-nearGroup),Math.max(left+1,23)],[.72*(1-nearGroup),36],[.05,52],[0,71]]);
- const top=portrait?Math.max(0,100*y/h)+.4:Math.max(0,y/h*100)+.5;
- const floor=Math.min(100,(sh*scale+y)/h*100-1);
+ const [,startY,,length]=frameRect(n);
+ const top=Math.max(0,100*(y+startY*scale)/h)+.5;
+ const floor=Math.min(100,((startY+length)*scale+y)/h*100-1);
  const foot=Math.min(floor-4,portrait?mix(49+9*laptopView,71,boardView):mix(94,66,nearGroup));
  const light=gradient(180,[[1,Math.max(top,9*laptopView)],[.05,Math.max(top+10,portrait?16:21)],[0,Math.min(foot-9,portrait?32+8*laptopView+22*boardView:58-10*nearGroup+16*boardView)],[.94,foot],[1,Math.min(foot+16,floor)]]);
  const edge=gradient(90,[[1,left-1],[0,left+5],[0,Math.min(94,(x+sw*scale)/w*100-6)],[1,Math.min(102,(x+sw*scale)/w*100)]]);
@@ -266,6 +282,8 @@ function stop(){
 function onScroll(){
  $('header').classList.toggle('solid',scrollY>range()+20);
  if(flight||range()<=0)return;
+ // Auch ein schneller Rückweg aus dem frei scrollbaren Bereich endet am Termin.
+ if(fromBelow&&scrollY<range()-.5){scrollTo(0,range());return}
  const at=clamp(scrollY/range()*lastStop,0,lastStop);
  const target=calm.matches?Math.round(at):at;
  if(Math.abs(target-goal)<.002)return;
@@ -276,7 +294,7 @@ function onScroll(){
  request();
 }
 function go(next){
- nav.close();clearTimeout(settle);
+ fromBelow=false;nav.close();clearTimeout(settle);
  if(next>lastStop){document.querySelector('#rueckblick').scrollIntoView({behavior:calm.matches?'instant':'smooth'});return}
  next=clamp(next,0,lastStop);
  const selected=(pos===2&&next>=3&&next<lastStop?next:next===2&&Number.isInteger(pos)&&pos>=3&&pos<lastStop?pos:null);
@@ -296,11 +314,36 @@ all('[data-go]').forEach(el=>el.onclick=e=>{e.preventDefault();go(+el.dataset.go
 $('#back').onclick=()=>go(activeStep-1);
 $('#next').onclick=()=>go(activeStep+1);
 addEventListener('scroll',onScroll,{passive:true});
-for(const e of ['touchstart','pointerdown'])addEventListener(e,stop,{passive:true});
+// Im Rundgang übernimmt eine vertikale Geste genau eine Fahrt. Erst der
+// nächste Kontakt darf die nächste Station ansteuern, auch bei langem Nachlauf.
+let swipe=null,fromBelow=false;
+addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse'){fromBelow=false;stop()}
+},{passive:true});
+addEventListener('touchstart',e=>{
+ swipe=null;
+ if(e.touches.length!==1||$('dialog[open]')||window.visualViewport?.scale>1.01)return;
+ fromBelow=scrollY>range()+2;
+ if(fromBelow||range()<=0)return;
+ const finger=e.touches[0];
+ swipe={x:finger.clientX,y:finger.clientY,step:Math.max(0,activeStep),used:!!flight};
+},{passive:true});
+addEventListener('touchmove',e=>{
+ if(!swipe||e.touches.length!==1||window.visualViewport?.scale>1.01)return;
+ const dx=swipe.x-e.touches[0].clientX,dy=swipe.y-e.touches[0].clientY;
+ if(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)&&!swipe.used){swipe=null;return}
+ if(e.cancelable)e.preventDefault();
+ if(swipe.used||Math.abs(dy)<32)return;
+ swipe.used=true;
+ const next=swipe.step+Math.sign(dy);
+ if(!flight&&next>=0)go(next);
+},{passive:false});
+for(const type of ['touchend','touchcancel'])addEventListener(type,()=>{swipe=null},{passive:true});
 // Ein Mausradimpuls startet die komplette Fahrt. Nachlauf gehört zur selben Geste.
 let lastWheel=-Infinity,wheelSum=0,wheelUsed=false;
 addEventListener('wheel',e=>{
  if(e.ctrlKey||e.metaKey||!e.deltaY||Math.abs(e.deltaX)>Math.abs(e.deltaY)||$('dialog[open]'))return;
+ fromBelow=false;
  const end=range();
  if(end<=0)return;
  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);
@@ -327,6 +370,7 @@ addEventListener('wheel',e=>{
 },{passive:false});
 addEventListener('keydown',e=>{
  if($('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return;
+ fromBelow=false;
  if(['PageUp','PageDown','ArrowDown','ArrowUp','Home','End',' '].includes(e.key))stop();
  if(scrollY<=range()+5&&['ArrowLeft','ArrowRight'].includes(e.key)){
   e.preventDefault();go(activeStep+(e.key==='ArrowRight'?1:-1));

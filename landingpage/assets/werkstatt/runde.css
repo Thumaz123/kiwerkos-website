@@ -31,6 +31,7 @@
 .screen button:focus-visible{outline:10px solid var(--signal);outline-offset:-12px}
 #people img,#conversation img{object-fit:cover}
 #fahrt.projektfolge{height:670svh}
+header:not(.solid),header:not(.solid)+main #fahrt{touch-action:pan-x pinch-zoom}
 @media (max-aspect-ratio:1/1),(max-width:720px){
  #fahrt.projektfolge{height:560svh}
  #stations button{width:16.666%;margin:0 -8.333%}
@@ -103,7 +104,7 @@
 #rueckblick{scroll-margin-top:var(--head)}
 #rueckblick:focus{outline:none;box-shadow:none}
 @media (max-aspect-ratio:1/1),(max-width:720px){
- #industry{object-position:94% 50%}
+
  #group{align-items:flex-end;text-align:left;justify-content:flex-start;padding-bottom:calc(11svh + 60px)}
  #group h2{font-size:clamp(32px,min(10vw,6svh),72px)}
  #group p{max-width:34em;font-size:clamp(15px,1.94svh,20px)}
